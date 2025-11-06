@@ -2,52 +2,66 @@
 # see: https://developers.google.com/idx/guides/customize-idx-env
 { pkgs, ... }: {
   # Which nixpkgs channel to use.
-  channel = "stable-24.05"; # or "unstable"
+  channel = "stable-24.05"; # [cite: 2]
+
   # Use https://search.nixos.org/packages to find packages
   packages = [
-    # pkgs.go
-    # pkgs.python311
-    # pkgs.python311Packages.pip
-    # pkgs.nodejs_20
-    # pkgs.nodePackages.nodemon
+    pkgs.bitcoin    # Bitcoin node (bitcoind, bitcoin-cli)
+    pkgs.clightning # Core Lightning node (lightningd, lightning-cli)
+    pkgs.python311  # We will need Python for LNbits
   ];
-  # Sets environment variables in the workspace
-  env = {};
+
+  # Sets environment variables in the workspace 
+  env = {
+    # Define data directories for our regtest lab
+    # Using /tmp/ makes them non-persistent, which is good for a lab.
+    BITCOIN_DATA_DIR = "/tmp/bitcoin-regtest";
+    CLN_DATA_DIR = "/tmp/cln-regtest";
+  };
+
   idx = {
     # Search for the extensions you want on https://open-vsx.org/ and use "publisher.id"
     extensions = [
-      # "vscodevim.vim"
-      "google.gemini-cli-vscode-ide-companion"
+      "google.gemini-cli-vscode-ide-companion" # [cite: 4]
+      "ms-python.python"                       # For LNbits development
     ];
+
     # Enable previews
     previews = {
-      enable = true;
-      previews = {
-        # web = {
-        #   # Example: run "npm run dev" with PORT set to IDX's defined port for previews,
-        #   # and show it in IDX's web preview panel
-        #   command = ["npm" "run" "dev"];
-        #   manager = "web";
-        #   env = {
-        #     # Environment variables to set for your server
-        #     PORT = "$PORT";
-        #   };
-        # };
-      };
+      enable = true; # [cite: 5]
+      previews = {};
     };
+
     # Workspace lifecycle hooks
     workspace = {
       # Runs when a workspace is first created
       onCreate = {
-        # Example: install JS dependencies from NPM
-        # npm-install = "npm install";
-        # Open editors for the following files by default, if they exist:
-        default.openFiles = [ ".idx/dev.nix" "README.md" ];
+        # Open these files by default
+        default.openFiles = [ ".idx/dev.nix" "README.md" ]; # [cite: 9]
       };
-      # Runs when the workspace is (re)started
+
+      # Runs when the workspace is (re)started 
       onStart = {
-        # Example: start a background task to watch and re-build backend code
-        # watch-backend = "npm run watch-backend";
+        # This script starts our Bitcoin and Lightning nodes in the background
+        start-lab = ''
+          echo "Starting regtest lab..."
+          echo "Bitcoin data: $BITCOIN_DATA_DIR"
+          echo "C-Lightning data: $CLN_DATA_DIR"
+          
+          # Start bitcoind in regtest mode, as a daemon
+          bitcoind -regtest -datadir=$BITCOIN_DATA_DIR -daemon
+          
+          echo "Waiting 3s for bitcoind to initialize..."
+          sleep 3
+          
+          # Start lightningd in regtest mode, pointing to our bitcoind
+          # It finds the RPC cookie in $BITCOIN_DATA_DIR
+          lightningd --network=regtest --lightning-dir=$CLN_DATA_DIR --bitcoin-datadir=$BITCOIN_DATA_DIR --daemon
+          
+          echo "🚀 Regtest lab services are starting!"
+          echo "It may take ~10-15s for them to be fully ready."
+          echo "-----------------------------------------------------"
+        '';
       };
     };
   };
